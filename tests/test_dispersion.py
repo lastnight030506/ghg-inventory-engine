@@ -341,11 +341,18 @@ def test_stability_table_daytime():
 
 
 def test_stability_table_night_uses_cloud_cover():
-    """Clear nights are more stable than cloudy nights: less mixing."""
-    clear = stability_from_weather(1.0, night_cloud_eighths=0)
-    cloudy = stability_from_weather(1.0, night_cloud_eighths=8)
-    assert clear == "F"
-    assert cloudy == "F" or cloudy in ("E", "F")
+    """Clear nights are more stable than cloudy nights: less mixing.
+
+    2.5 m/s sits in the band where the two night columns differ (F vs E); at
+    1 m/s both are F, which is why asserting only there hid a swapped column.
+    """
+    assert stability_from_weather(2.5, night_cloud_eighths=0) == "F"
+    assert stability_from_weather(2.5, night_cloud_eighths=8) == "E"
+    # Clouds can only ever reduce stability, never increase it.
+    for wind in (1.5, 2.5, 4.0, 5.5):
+        clear = stability_from_weather(wind, night_cloud_eighths=0)
+        cloudy = stability_from_weather(wind, night_cloud_eighths=8)
+        assert "ABCDEF".index(clear) >= "ABCDEF".index(cloudy)
 
 
 def test_stability_needs_weather_context():

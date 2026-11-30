@@ -324,7 +324,9 @@ def stability_from_weather(
             if wind_10m_ms < upper:
                 return classes[column]
     else:
-        column = 1 if (night_cloud_eighths or 0) >= 4 else 0
+        # Columns are (thin cloud >= 4/8, clear < 3/8): cloudy nights mix more
+        # (E) than clear nights (F), so cloud cover selects column 0.
+        column = 0 if (night_cloud_eighths or 0) >= 4 else 1
         for upper, *classes in _PASQUILL_NIGHT:
             if wind_10m_ms < upper:
                 return classes[column]

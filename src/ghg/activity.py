@@ -129,9 +129,20 @@ def load_activity(path: str | Path) -> list[ActivityRecord]:
 
     if not records:
         raise ActivityError(f"{path.name}: no activity rows found")
+    seen: dict[tuple[str, str, str], int] = {}
     for record in records:
         if not record.site:
             raise ActivityError(f"line {record.line}: site is blank")
         if not record.activity_source:
             raise ActivityError(f"line {record.line}: activity_source is blank")
+        # A re-exported extract repeats rows; summing both silently doubles the
+        # total, which no downstream check can detect.
+        key = (record.period, record.site, record.activity_source)
+        if key in seen:
+            raise ActivityError(
+                f"line {record.line}: duplicate activity row for "
+                f"{key[0]} {key[1]} {key[2]} (first seen on line {seen[key]}); "
+                "deduplicate the extract upstream"
+            )
+        seen[key] = record.line
     return records

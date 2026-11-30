@@ -81,3 +81,21 @@ def test_blank_site_is_rejected(tmp_path):
     path = _write(tmp_path, HEADER + "2025-01,,grid_electricity,100,kWh\n")
     with pytest.raises(ActivityError, match="site"):
         load_activity(path)
+
+
+def test_duplicate_row_is_rejected_not_double_counted(tmp_path):
+    """A re-exported extract repeats rows; summing both doubles the total."""
+    row = "2025-01,VSIP-II plant,grid_electricity,100,kWh\n"
+    path = _write(tmp_path, HEADER + row + row)
+    with pytest.raises(ActivityError, match="duplicate activity row"):
+        load_activity(path)
+
+
+def test_same_period_different_source_is_not_a_duplicate(tmp_path):
+    path = _write(
+        tmp_path,
+        HEADER
+        + "2025-01,VSIP-II plant,grid_electricity,100,kWh\n"
+        + "2025-01,VSIP-II plant,diesel_furnace,50,L\n",
+    )
+    assert len(load_activity(path)) == 2
