@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 # DejaVu is not optional: the PDF report renders CO₂ and the table rules with it,
 # and without the font the report fails loudly rather than printing tofu.
