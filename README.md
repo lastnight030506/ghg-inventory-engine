@@ -34,6 +34,8 @@ Committed in [`out/`](out/) so you can read the deliverable without building it:
 
 - [`emissions_report.md`](out/emissions_report.md) / [`emissions_report.pdf`](out/emissions_report.pdf) — the full report
 - [`scenario_comparison.md`](out/scenario_comparison.md) — year-over-year decomposition and the Scope 2 dual figure
+- [`emissions_ledger.csv`](out/emissions_ledger.csv) — line-level ledger: every factor, its citation and GWP, and the tCO₂e it produced
+- [`run_manifest.json`](out/run_manifest.json) — run timestamp, input SHA-256 hashes, scope totals, schema versions
 - [`plume_footprint.png`](out/plume_footprint.png) — the downwind concentration map
 - [`scope_breakdown.png`](out/scope_breakdown.png) — scope totals
 - [`monthly_trend.png`](out/monthly_trend.png) — monthly series
@@ -133,12 +135,62 @@ src/ghg/
   chart.py       # scope breakdown + monthly trend PNGs
   report.py      # Markdown generation
   pdf.py         # Markdown -> PDF renderer
+  ledger.py      # machine-readable ledger CSV + run manifest JSON
   cli.py         # `ghg inventory | dispersion | factors`
 data/
   activity/      # the monthly activity extract
   factors/       # the cited factor register
   stack.json     # stack + meteorology for the dispersion section
 tests/           # pytest: validation, arithmetic, physics, report, PDF, scenario, pipeline
+```
+
+## Machine-readable outputs
+
+A PDF is a poor integration point: a BI tool, an ERP reconciliation or an
+auditor's data room cannot parse a table out of one, and re-keying the numbers by
+hand is exactly the manual step an inventory exists to remove. So each run also
+writes two files beside the reports.
+
+**`out/emissions_ledger.csv`** — one row per (period, source, gas):
+
+| period | activity_source | scope | gas | quantity | unit | emission_factor | denominator | mass_kg | gwp100 | tco2e | citation |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2025-01 | grid_electricity | 2 | CO2e | 332895 | kWh | 0.6187 | kWh | 205962.14 | 1 | 205.96 | Vietnam grid EF, 2024 |
+| 2025-01 | diesel_furnace | 1 | CO2 | 8040.9 | L | 2.6765 | L | 21521.47 | 1 | 21.52 | IPCC 2006 T1.4 |
+| 2025-01 | diesel_furnace | 1 | CH4_non_fossil | 8040.9 | L | 0.000361 | L | 2.90 | 27 | 0.078 | IPCC 2006 T2.3 |
+
+Every row carries the factor, its denominator and mass unit, the citation, the
+publication year and the GWP that was applied. A tCO₂e number whose factor cannot
+be cited is not evidence, so no field is derived twice and nothing is dropped on
+the way out.
+
+**`out/run_manifest.json`** — run identity, so a total can be tied to its inputs:
+
+```json
+{
+  "schema_version": "ghg-run-manifest.v1",
+  "run_timestamp": "2025-12-01T00:00:00+00:00",
+  "gwp_standard": "IPCC AR6 WG1, 100-year (Table 7.15)",
+  "line_count": 108,
+  "total_tco2e": 3737.04825528,
+  "scope_totals_tco2e": {"1": 1360.01, "2": 2138.23, "3": 238.81},
+  "inputs": {"activity": {"name": "activity_2025.csv", "sha256": "918a07…"},
+             "factors":  {"name": "emission_factors.csv", "sha256": "e1fedf…"}}
+}
+```
+
+`run_timestamp` honours `SOURCE_DATE_EPOCH`, so the committed manifest can be
+regenerated and compared byte for byte — CI does exactly that, and also asserts
+the ledger sums to the manifest's own total.
+
+CSV rather than Parquet on purpose: emitting Parquet needs `pyarrow`, and adding a
+large binary wheel to a CLI whose runtime is numpy/matplotlib/fpdf2 is a poor trade
+for a format DuckDB, pandas, Excel and Power Query all read as-is. Converting is
+one line:
+
+```bash
+duckdb -c "COPY (SELECT * FROM read_csv('out/emissions_ledger.csv')) \
+           TO 'out/emissions_ledger.parquet' (FORMAT parquet)"
 ```
 
 ## Scenario analysis: is a fall a reduction?
@@ -265,8 +317,11 @@ from `SOURCE_DATE_EPOCH` (the reproducible-builds convention):
 SOURCE_DATE_EPOCH=1764547200 ghg inventory --out out
 ```
 
-With it pinned, the Markdown and the PNGs are byte-identical across runs and
-machines, and so is the PDF **on the same system**.
+With it pinned, the Markdown, the PNGs, the ledger CSV and the run manifest are
+byte-identical across runs and machines, and so is the PDF **on the same system**.
+The ledger and manifest are the two files that most need this property: the
+manifest records input hashes, so regenerating it has to produce the same bytes
+or the CI staleness check degrades into noise.
 
 The PDF is not byte-identical *across* systems, and pretending otherwise would be
 wrong: it embeds a subset of the system DejaVu font, and different distributions
@@ -278,12 +333,14 @@ what actually has to stay stable.
 
 ### Tests and CI
 
-`pytest tests/ --cov=ghg` runs 130 checks at 96% coverage. GitHub Actions runs
-lint, mypy, the coverage gate (90% floor), the full pipeline, the Docker build and
-the in-image test suite on every push. A separate job builds the wheel, installs it
-into a clean venv and runs the CLI from a directory with no `data/` of its own, so
-the packaging cannot break silently. A final job regenerates the reports and diffs
-them byte for byte against the committed copies.
+`pytest tests/ --cov=ghg` runs 144 checks at 96% coverage. GitHub Actions runs
+lint, mypy, the coverage gate (90% floor), the full pipeline — including an
+assertion that the ledger reconciles to the manifest's own headline total — the
+Docker build and the in-image test suite on every push. A separate job builds the
+wheel, installs it into a clean venv and runs the CLI from a directory with no
+`data/` of its own, so the packaging cannot break silently. A final job regenerates
+the reports, ledger and manifest and diffs them byte for byte against the
+committed copies.
 
 ### Ad-hoc dispersion
 

@@ -1,0 +1,36 @@
+{
+  "files": {
+    "ledger": {
+      "name": "emissions_ledger.csv",
+      "sha256": "4e75191d82a233d5a243e4463e12f728e881fe5c9fc5b34cb080b1528d623f8c"
+    }
+  },
+  "gwp_standard": "IPCC AR6 WG1, 100-year (Table 7.15)",
+  "inputs": {
+    "activity": {
+      "name": "activity_2025.csv",
+      "sha256": "918a07aeb6b45028fe1b52929e13bb34292a770391cc176408db5a8d129e4109"
+    },
+    "factors": {
+      "name": "emission_factors.csv",
+      "sha256": "e1fedffe8ec9ee1f39de12b380d853420a03d247d309a276fbad6c29281e9226"
+    },
+    "stack": {
+      "name": "stack.json",
+      "sha256": "39e567a9f54e7428e6daeb83f5a9118855fcb1950c491be4b955ade9ba132223"
+    }
+  },
+  "ledger_schema_version": "emission-ledger.v1",
+  "line_count": 108,
+  "manifest_version": 1,
+  "period": "2025-01 to 2025-12",
+  "run_timestamp": "2025-12-01T00:00:00+00:00",
+  "schema_version": "ghg-run-manifest.v1",
+  "scope_totals_tco2e": {
+    "1": 1360.00905528,
+    "2": 2138.2272000000003,
+    "3": 238.81200000000004
+  },
+  "site": "VSIP-II plant",
+  "total_tco2e": 3737.04825528
+}

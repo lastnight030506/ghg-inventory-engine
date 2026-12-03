@@ -15,7 +15,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import paths
+from . import ledger, paths
 from .activity import ActivityError, load_activity
 from .dispersion import PlumeState, Stack, concentration_grid
 from .factors import MASS_TO_KG, FactorError, load_factors
@@ -38,7 +38,9 @@ def _run_inventory(args: argparse.Namespace) -> int:
     out.mkdir(parents=True, exist_ok=True)
 
     records = load_activity(args.activity or paths.default_activity())
-    register = load_factors(args.factors or paths.default_factors())
+    activity_path = Path(args.activity or paths.default_activity())
+    factors_path = Path(args.factors or paths.default_factors())
+    register = load_factors(factors_path)
     inventory = build_inventory(records, register)
 
     # Charts and the report live together; the Markdown references the PNGs by
@@ -83,6 +85,24 @@ def _run_inventory(args: argparse.Namespace) -> int:
     md_path = write_markdown(text, out / "emissions_report.md")
     pdf_path = markdown_to_pdf(text, out / "emissions_report.pdf", base_dir=out)
 
+    # Machine-readable outputs. A BI job, an ERP reconciliation or an auditor's
+    # data room cannot read the PDF, and re-keying its tables by hand is the
+    # manual step an inventory exists to remove.
+    period_text = f"{min(r.period for r in records)} to {max(r.period for r in records)}"
+    ledger_path = ledger.write_ledger(inventory, out / ledger.LEDGER_NAME)
+    manifest = ledger.build_manifest(
+        inventory,
+        inputs=ledger.RunInputs(
+            activity=activity_path,
+            factors=factors_path,
+            stack=Path(stack_config) if stack_config else None,
+        ),
+        ledger_path=ledger_path,
+        period=period_text,
+        site=records[0].site,
+    )
+    manifest_path = ledger.write_manifest(manifest, out / ledger.MANIFEST_NAME)
+
     totals = inventory.by_scope()
     print(f"inventory: {len(inventory.lines)} lines, {len(records)} activity rows")
     for scope, value in totals.items():
@@ -95,6 +115,8 @@ def _run_inventory(args: argparse.Namespace) -> int:
         )
     print(f"markdown: {md_path}")
     print(f"pdf: {pdf_path}")
+    print(f"ledger: {ledger_path}")
+    print(f"manifest: {manifest_path}")
     return 0
 
 

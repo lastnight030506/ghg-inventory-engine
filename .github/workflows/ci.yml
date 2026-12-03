@@ -42,6 +42,24 @@ jobs:
           test -s out/emissions_report.pdf
           head -c 4 out/emissions_report.pdf | grep -q '%PDF'
 
+      - name: Machine-readable outputs are present and consistent
+        run: |
+          test -s out/emissions_ledger.csv
+          test -s out/run_manifest.json
+          # The ledger must reconcile to the manifest's own headline total, or
+          # the two files describe different runs.
+          python - <<'PY'
+          import csv, json, pathlib
+          rows = list(csv.DictReader(pathlib.Path("out/emissions_ledger.csv").open()))
+          total = sum(float(r["tco2e"]) for r in rows)
+          manifest = json.loads(pathlib.Path("out/run_manifest.json").read_text())
+          assert len(rows) == manifest["line_count"], "ledger row count != manifest"
+          assert abs(total - manifest["total_tco2e"]) < 1e-6, "ledger total != manifest"
+          for r in rows:
+              assert r["citation"].strip() and r["gwp100"] and r["factor_denominator"]
+          print(f"ledger reconciles: {len(rows)} rows, {total:,.2f} tCO2e")
+          PY
+
       - name: Scenario comparison runs
         run: |
           ghg scenario --out out | tee scenario.txt
@@ -115,14 +133,14 @@ jobs:
           ghg inventory --out /tmp/fresh
           ghg scenario --out /tmp/fresh
 
-          for f in emissions_report.md scenario_comparison.md; do
+          for f in emissions_report.md scenario_comparison.md emissions_ledger.csv run_manifest.json; do
             if ! cmp -s "/tmp/fresh/$f" "out/$f"; then
               echo "::error::$f is stale — run 'make run scenario' and commit out/"
               diff "out/$f" "/tmp/fresh/$f" | head -40 || true
               exit 1
             fi
           done
-          echo "Markdown reports match a fresh generation byte for byte"
+          echo "Markdown reports, ledger and manifest match a fresh generation byte for byte"
 
           # Extracted in Python rather than with poppler, which the runner does
           # not guarantee; pypdf is a test-only dependency and needs no system
